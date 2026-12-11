@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import { Client } from "@notionhq/client";
 import path from "path";
 import { fileURLToPath } from "url";
+import { extractDatabaseId } from "./scripts/check_notion.mjs";
 
 dotenv.config();
 
@@ -16,7 +17,9 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
 const NOTION_TOKEN = process.env.NOTION_TOKEN || "";
-const NOTION_DATABASE_ID = process.env.NOTION_DATABASE_ID || "";
+const RAW_NOTION_DATABASE_ID = (process.env.NOTION_DATABASE_ID || "").trim();
+// Accept a pasted database URL or dashed ID, same as `npm run check:notion`.
+const NOTION_DATABASE_ID = extractDatabaseId(RAW_NOTION_DATABASE_ID) || RAW_NOTION_DATABASE_ID;
 const notionConfigured =
   Boolean(NOTION_TOKEN) &&
   Boolean(NOTION_DATABASE_ID) &&
