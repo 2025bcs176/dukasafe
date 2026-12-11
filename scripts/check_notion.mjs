@@ -94,9 +94,12 @@ export function checkSchema(properties) {
   for (const required of REQUIRED_PROPERTIES) {
     const found = existing.find((p) => p.name === required.name);
     if (!found) {
+      const sameName = existing.filter((p) => normalize(p.name) === normalize(required.name));
       const lookalike =
-        existing.find((p) => normalize(p.name) === normalize(required.name)) ||
-        (required.type === "title" ? existing.find((p) => p.type === "title") : undefined);
+        sameName.find((p) => p.type === required.type) ||
+        // A database has exactly one title column, so that is the one to rename to "Item".
+        (required.type === "title" ? existing.find((p) => p.type === "title") : undefined) ||
+        sameName[0];
       missing.push({ ...required, lookalike: lookalike?.name, lookalikeType: lookalike?.type });
     } else if (found.type !== required.type) {
       wrongType.push({ ...required, actualType: found.type });
@@ -110,7 +113,11 @@ export function describeProblems({ missing, wrongType }) {
   for (const p of missing) {
     let line = `Missing property "${p.name}" (type: ${TYPE_LABELS[p.type]}).`;
     if (p.lookalike) {
-      line += ` You have "${p.lookalike}" — rename it to exactly "${p.name}" (names are case- and space-sensitive).`;
+      line += ` You have "${p.lookalike}" — rename it to exactly "${p.name}" (names are case- and space-sensitive)`;
+      line +=
+        p.lookalikeType === p.type
+          ? "."
+          : ` and change its type from ${TYPE_LABELS[p.lookalikeType] || p.lookalikeType} to ${TYPE_LABELS[p.type]}.`;
     } else {
       line += ` In Notion, click "+" at the end of the table header, choose ${TYPE_LABELS[p.type]}, and name it "${p.name}".`;
     }

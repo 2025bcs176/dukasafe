@@ -83,6 +83,21 @@ test("checkSchema spots look-alike names and wrong types", () => {
   });
 });
 
+test("checkSchema renames the title column even when a text column looks like 'Item'", () => {
+  const schema = fullSchema();
+  delete schema["Item"];
+  delete schema["Attendant"];
+  schema["Name"] = { type: "title" };
+  schema["item"] = { type: "rich_text" };
+  schema["attendant"] = { type: "number" };
+
+  const result = checkSchema(schema);
+  const messages = describeProblems(result).join("\n");
+  assert.match(messages, /You have "Name" — rename it to exactly "Item"/);
+  assert.match(messages, /You have "attendant" — rename it to exactly "Attendant" .* and change its type from Number to Text\./);
+  assert.deepEqual(buildFixUpdate(result), { Name: { name: "Item" } });
+});
+
 test("main fails with a clear message when the database is not shared", async () => {
   const client = {
     databases: {
