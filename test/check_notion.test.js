@@ -47,6 +47,9 @@ test("extractDatabaseId accepts raw IDs, dashed IDs and full URLs", () => {
   assert.equal(extractDatabaseId(ID), ID);
   assert.equal(extractDatabaseId("1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"), ID);
   assert.equal(extractDatabaseId(`https://www.notion.so/myshop/Sales-Ledger-${ID}?v=ffffffffffffffffffffffffffffffff`), ID);
+  assert.equal(extractDatabaseId(`https://www.notion.so/myshop/Cafe-Fees-${ID}`), ID);
+  assert.equal(extractDatabaseId(`https://www.notion.so/${ID}/`), ID);
+  assert.equal(extractDatabaseId(`${ID}abc`), null);
 });
 
 test("checkSchema passes a complete database", () => {

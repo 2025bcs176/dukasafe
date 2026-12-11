@@ -80,9 +80,12 @@ export function checkEnv(env) {
 }
 
 export function extractDatabaseId(value) {
-  const withoutQuery = value.split("?")[0];
-  const matches = withoutQuery.replace(/-/g, "").match(/[0-9a-f]{32}/gi);
-  return matches ? matches[matches.length - 1].toLowerCase() : null;
+  // Notion URLs end in ".../Page-Title-<32 hex>"; only the trailing ID counts, not hex-looking title words.
+  const lastSegment = value.split(/[?#]/)[0].replace(/\/+$/, "").split("/").pop();
+  const dashed = lastSegment.match(/([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/i);
+  if (dashed) return dashed.slice(1).join("").toLowerCase();
+  const plain = lastSegment.match(/(?:^|[^0-9a-f])([0-9a-f]{32})$/i);
+  return plain ? plain[1].toLowerCase() : null;
 }
 
 // Compares a Notion database's `properties` object with what DukaSafe needs.
