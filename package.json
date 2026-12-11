@@ -1,0 +1,16 @@
+{
+  "name": "dukasafe",
+  "version": "1.0.0",
+  "description": "Offline-resilient attendant ledger, credit-readiness & trilingual microinsurance companion for Ugandan shops (TechX Uganda 2026)",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@notionhq/client": "^2.2.15",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0"
+  }
+}
