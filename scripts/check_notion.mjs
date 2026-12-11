@@ -97,7 +97,10 @@ export function checkSchema(properties) {
   for (const required of REQUIRED_PROPERTIES) {
     const found = existing.find((p) => p.name === required.name);
     if (!found) {
-      const sameName = existing.filter((p) => normalize(p.name) === normalize(required.name));
+      // Notion's single title column can be renamed but never converted, so it is only a look-alike for "Item".
+      const sameName = existing.filter(
+        (p) => normalize(p.name) === normalize(required.name) && (required.type === "title" || p.type !== "title")
+      );
       const lookalike =
         sameName.find((p) => p.type === required.type) ||
         // A database has exactly one title column, so that is the one to rename to "Item".

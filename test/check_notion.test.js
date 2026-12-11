@@ -101,6 +101,19 @@ test("checkSchema renames the title column even when a text column looks like 'I
   assert.deepEqual(buildFixUpdate(result), { Name: { name: "Item" } });
 });
 
+test("checkSchema never suggests converting the title column into another type", () => {
+  const schema = fullSchema();
+  delete schema["Item"];
+  delete schema["Date"];
+  schema["date"] = { type: "title" };
+
+  const result = checkSchema(schema);
+  const messages = describeProblems(result).join("\n");
+  assert.match(messages, /You have "date" — rename it to exactly "Item"\./);
+  assert.match(messages, /Missing property "Date" \(type: Date\)\. In Notion, click "\+"/);
+  assert.deepEqual(buildFixUpdate(result), { date: { name: "Item" }, Date: { date: {} } });
+});
+
 test("main fails with a clear message when the database is not shared", async () => {
   const client = {
     databases: {
