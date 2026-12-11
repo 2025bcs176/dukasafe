@@ -109,7 +109,7 @@ test("checkSchema never suggests converting the title column into another type",
 
   const result = checkSchema(schema);
   const messages = describeProblems(result).join("\n");
-  assert.match(messages, /You have "date" — rename it to exactly "Item"\./);
+  assert.match(messages, /You have "date" — rename it to exactly "Item" \(names are case- and space-sensitive\)\./);
   assert.match(messages, /Missing property "Date" \(type: Date\)\. In Notion, click "\+"/);
   assert.deepEqual(buildFixUpdate(result), { date: { name: "Item" }, Date: { date: {} } });
 });
