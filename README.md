@@ -64,6 +64,27 @@ npm start
 ```
 Open `http://localhost:3000` in your browser. *(Note: Even before you add `.env` keys, DukaSafe runs in **Demo Mode** so your pitch demo never crashes!)*
 
+### Step 3: Verify Your Notion Database
+```bash
+npm run check:notion          # checks your .env keys and every required property
+npm run check:notion -- --fix # also creates missing properties / renames look-alikes for you
+```
+The checker explains in plain language what is wrong (bad secret, database not shared with your integration, missing or mistyped property) and how to fix it.
+
+### Step 4: Run the Tests
+```bash
+npm test
+```
+Tests run in Demo Mode and never touch your Notion workspace.
+
+### Export Sales for a SACCO Loan Application
+Open the **Owner & Credit** tab and tap **Download Today's Ledger (CSV)**, or call the API directly:
+```bash
+curl -OJ http://localhost:3000/api/sales/export                  # today (Uganda time)
+curl -OJ "http://localhost:3000/api/sales/export?date=2026-12-11" # a specific day
+```
+The CSV opens in Excel / Google Sheets with columns `Date, Item, Quantity, Unit Price (UGX), Total (UGX), Payment Method, Attendant, Price Override, EFRIS Ready, Language` (dates in Uganda time, EAT).
+
 ## 6. Business Model & CITT Alignment
 
 - **Beachhead Market:** Attendant-run fixed-price shops (hardware stores, auto-spares, pharmacies, mini-marts).

@@ -22,6 +22,7 @@ input, select { padding: 10px; border: 1px solid #c3d1c8; border-radius: 6px; fo
 .toggle-row { flex-direction: row; align-items: center; font-weight: 500; font-size: 0.85rem; background: #f8faf9; padding: 10px; border-radius: 6px; }
 .btn-primary { width: 100%; background: #0f3d2e; color: #fff; border: none; padding: 12px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; }
 .btn-primary:hover { background: #16543f; }
+.btn-link { display: block; box-sizing: border-box; text-align: center; text-decoration: none; }
 .status { font-size: 0.9rem; margin: 10px 0 0; font-weight: 600; color: #0f3d2e; }
 .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .kpi { text-align: center; }

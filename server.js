@@ -76,6 +76,99 @@ async function withRetry(fn, retries = 3) {
   }
 }
 
+function pageToSale(page) {
+  const p = page.properties;
+  return {
+    id: page.id,
+    item: p["Item"]?.title?.[0]?.plain_text || "Unknown Item",
+    quantity: p["Quantity"]?.number ?? 0,
+    unitPrice: p["Unit Price (UGX)"]?.number ?? 0,
+    total: p["Total (UGX)"]?.number ?? 0,
+    paymentMethod: p["Payment Method"]?.select?.name || "Cash",
+    attendant: p["Attendant"]?.rich_text?.[0]?.plain_text || "Attendant",
+    priceOverride: Boolean(p["Price Override"]?.checkbox),
+    efrisReady: Boolean(p["EFRIS Ready"]?.checkbox),
+    language: p["Language"]?.select?.name || "English",
+    date: p["Date"]?.date?.start || page.created_time
+  };
+}
+
+// Uganda (EAT) is UTC+3 all year round, with no daylight saving.
+const UGANDA_UTC_OFFSET = "+03:00";
+const UGANDA_OFFSET_MS = 3 * 3600 * 1000;
+
+function todayInUganda() {
+  return new Date(Date.now() + UGANDA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function isValidDay(day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const d = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day;
+}
+
+function ugandaDayRange(day) {
+  const start = new Date(`${day}T00:00:00${UGANDA_UTC_OFFSET}`);
+  const end = new Date(start.getTime() + 24 * 3600 * 1000);
+  return { start, end };
+}
+
+async function fetchNotionSalesBetween(start, end) {
+  const sales = [];
+  let cursor;
+  do {
+    const response = await withRetry(() =>
+      notion.databases.query({
+        database_id: NOTION_DATABASE_ID,
+        filter: {
+          and: [
+            { property: "Date", date: { on_or_after: start.toISOString() } },
+            { property: "Date", date: { before: end.toISOString() } }
+          ]
+        },
+        sorts: [{ property: "Date", direction: "ascending" }],
+        page_size: 100,
+        start_cursor: cursor
+      })
+    );
+    sales.push(...response.results.map(pageToSale));
+    cursor = response.has_more ? response.next_cursor : undefined;
+  } while (cursor);
+  return sales;
+}
+
+function formatUgandaDateTime(value) {
+  const t = new Date(value).getTime();
+  if (Number.isNaN(t)) return value;
+  return new Date(t + UGANDA_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
+}
+
+const CSV_COLUMNS = [
+  ["Date", (s) => formatUgandaDateTime(s.date)],
+  ["Item", (s) => s.item],
+  ["Quantity", (s) => s.quantity],
+  ["Unit Price (UGX)", (s) => s.unitPrice],
+  ["Total (UGX)", (s) => s.total],
+  ["Payment Method", (s) => s.paymentMethod],
+  ["Attendant", (s) => s.attendant],
+  ["Price Override", (s) => (s.priceOverride ? "Yes" : "No")],
+  ["EFRIS Ready", (s) => (s.efrisReady ? "Yes" : "No")],
+  ["Language", (s) => s.language]
+];
+
+function csvCell(value) {
+  let text = value === null || value === undefined ? "" : String(value);
+  // Stop spreadsheet apps from running text cells as formulas (CSV injection).
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+export function salesToCsv(sales) {
+  const header = CSV_COLUMNS.map(([name]) => csvCell(name)).join(",");
+  const rows = sales.map((sale) => CSV_COLUMNS.map(([, get]) => csvCell(get(sale))).join(","));
+  return [header, ...rows].join("\r\n") + "\r\n";
+}
+
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, notionConfigured, catalog: CATALOG });
 });
@@ -92,27 +185,48 @@ app.get("/api/sales", async (req, res) => {
         page_size: 25
       })
     );
-    const sales = response.results.map((page) => {
-      const p = page.properties;
-      return {
-        id: page.id,
-        item: p["Item"]?.title?.[0]?.plain_text || "Unknown Item",
-        quantity: p["Quantity"]?.number ?? 0,
-        unitPrice: p["Unit Price (UGX)"]?.number ?? 0,
-        total: p["Total (UGX)"]?.number ?? 0,
-        paymentMethod: p["Payment Method"]?.select?.name || "Cash",
-        attendant: p["Attendant"]?.rich_text?.[0]?.plain_text || "Attendant",
-        priceOverride: Boolean(p["Price Override"]?.checkbox),
-        efrisReady: Boolean(p["EFRIS Ready"]?.checkbox),
-        language: p["Language"]?.select?.name || "English",
-        date: p["Date"]?.date?.start || page.created_time
-      };
-    });
+    const sales = response.results.map(pageToSale);
     res.json({ source: "notion", sales });
   } catch (err) {
     console.error("Notion query error, falling back to demo:", err.message);
     res.json({ source: "demo-fallback", error: err.message, sales: demoSales });
   }
+});
+
+app.get("/api/sales/export", async (req, res) => {
+  const day = typeof req.query.date === "string" && req.query.date ? req.query.date : todayInUganda();
+  if (!isValidDay(day)) {
+    return res.status(400).json({ error: "date must be a real calendar day in YYYY-MM-DD format, e.g. 2026-12-11." });
+  }
+  const { start, end } = ugandaDayRange(day);
+
+  let sales;
+  let source;
+  if (!notionConfigured) {
+    source = "demo";
+    sales = demoSales
+      .filter((s) => {
+        const t = new Date(s.date).getTime();
+        return t >= start.getTime() && t < end.getTime();
+      })
+      .sort((a, b) => new Date(a.date) - new Date(b.date));
+  } else {
+    try {
+      source = "notion";
+      sales = await fetchNotionSalesBetween(start, end);
+    } catch (err) {
+      console.error("Notion export error:", err.message);
+      return res.status(502).json({ error: `Could not read the Notion ledger: ${err.message}` });
+    }
+  }
+
+  res.set({
+    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Disposition": `attachment; filename="dukasafe-sales-${day}.csv"`,
+    "X-DukaSafe-Source": source
+  });
+  // Leading BOM so Excel opens the UTF-8 file with the right encoding.
+  res.send("\uFEFF" + salesToCsv(sales));
 });
 
 app.post("/api/sales", async (req, res) => {
@@ -203,7 +317,7 @@ const COACH_KB = {
 
 app.post("/api/coach", (req, res) => {
   const { question = "", lang = "en" } = req.body || {};
-  const q = question.toLowerCase();
+  const q = String(question).toLowerCase();
   const kb = COACH_KB[lang] || COACH_KB.en;
 
   let answer = kb.why;
@@ -211,12 +325,16 @@ app.post("/api/coach", (req, res) => {
     answer = kb.cost;
   } else if (q.includes("claim") || q.includes("pay") || q.includes("funa") || q.includes("shaba")) {
     answer = kb.claim;
-  } else if (q.includes("ura") || q.includes("efris") || q.includes("tax") || q.includes("omusolo")) {
+  } else if (/\bura\b/.test(q) || q.includes("efris") || q.includes("tax") || q.includes("omusolo")) {
     answer = kb.ura;
   }
   res.json({ answer });
 });
 
-app.listen(PORT, () => {
-  console.log(`DukaSafe running at http://localhost:${PORT} (Notion: ${notionConfigured ? "LIVE" : "DEMO MODE"})`);
-});
+export default app;
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  app.listen(PORT, () => {
+    console.log(`DukaSafe running at http://localhost:${PORT} (Notion: ${notionConfigured ? "LIVE" : "DEMO MODE"})`);
+  });
+}
