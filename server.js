@@ -194,8 +194,8 @@ app.get("/api/sales", async (req, res) => {
 });
 
 app.get("/api/sales/export", async (req, res) => {
-  const day = typeof req.query.date === "string" && req.query.date ? req.query.date : todayInUganda();
-  if (!isValidDay(day)) {
+  const day = req.query.date === undefined ? todayInUganda() : req.query.date;
+  if (typeof day !== "string" || !isValidDay(day)) {
     return res.status(400).json({ error: "date must be a real calendar day in YYYY-MM-DD format, e.g. 2026-12-11." });
   }
   const { start, end } = ugandaDayRange(day);

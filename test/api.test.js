@@ -100,7 +100,7 @@ test("GET /api/sales/export filters by date and validates it", async () => {
   assert.equal(empty.status, 200);
   assert.equal((await empty.text()).replace(/^\uFEFF/, "").trim().split("\r\n").length, 1);
 
-  for (const bad of ["yesterday", "2026-02-30", "2026-1-5"]) {
+  for (const bad of ["yesterday", "2026-02-30", "2026-1-5", "", "2026-12-11&date=2026-12-10"]) {
     const res = await fetch(`${baseUrl}/api/sales/export?date=${bad}`);
     assert.equal(res.status, 400, bad);
   }
