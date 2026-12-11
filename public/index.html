@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DukaSafe — Shop Protection & Credit Ledger</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>DukaSafe</h1>
+      <span id="modeBadge" class="badge live">Online • Local Ledger</span>
+    </div>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-btn active" data-lang="en">English</button>
+      <button class="lang-btn" data-lang="lg">Luganda</button>
+      <button class="lang-btn" data-lang="nyn">Runyankole</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="sale" data-i18n="tab_sale">Quick Sale</button>
+    <button class="tab" data-tab="owner" data-i18n="tab_owner">Owner & Credit</button>
+    <button class="tab" data-tab="coach" data-i18n="tab_coach">DukaCoach</button>
+  </nav>
+
+  <main class="container">
+    <section id="tab-sale" class="panel active">
+      <h2 data-i18n="sale_title">Log Fixed-Price Sale</h2>
+      <p class="hint" data-i18n="sale_hint">Syncs directly to your Notion ledger. Price changes are flagged for the owner.</p>
+      <form id="saleForm" class="card">
+        <label>
+          <span data-i18n="lbl_item">Product</span>
+          <select id="itemSelect" required></select>
+        </label>
+        <div class="row">
+          <label>
+            <span data-i18n="lbl_qty">Quantity</span>
+            <input type="number" id="qtyInput" value="1" min="1" required />
+          </label>
+          <label>
+            <span data-i18n="lbl_price">Unit Price (UGX)</span>
+            <input type="number" id="priceInput" required />
+          </label>
+        </div>
+        <div class="row">
+          <label>
+            <span data-i18n="lbl_payment">Payment</span>
+            <select id="paymentSelect">
+              <option value="Cash">Cash</option>
+              <option value="MTN MoMo">MTN MoMo</option>
+              <option value="Airtel Money">Airtel Money</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="lbl_attendant">Attendant</span>
+            <input type="text" id="attendantInput" value="Sarah K." required />
+          </label>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="efrisToggle" />
+          <span data-i18n="lbl_efris">Optional URA EFRIS Mode (OFF by default — private shop records)</span>
+        </label>
+        <button type="submit" class="btn-primary" data-i18n="btn_record">Record Sale to Notion</button>
+        <p id="saleStatus" class="status"></p>
+      </form>
+    </section>
+
+    <section id="tab-owner" class="panel">
+      <h2 data-i18n="owner_title">Owner Anti-Theft & Credit Readiness</h2>
+      <div class="kpi-grid">
+        <div class="kpi card">
+          <span class="kpi-label" data-i18n="kpi_total">Logged Sales (UGX)</span>
+          <strong id="kpiTotal">0</strong>
+        </div>
+        <div class="kpi card">
+          <span class="kpi-label" data-i18n="kpi_alerts">Price Overrides</span>
+          <strong id="kpiAlerts" class="warn">0</strong>
+        </div>
+        <div class="kpi card">
+          <span class="kpi-label" data-i18n="kpi_score">Loan & Insurance Score</span>
+          <strong id="kpiScore">0/100</strong>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><h3 style="margin:0;" data-i18n="recent_title">Recent Ledger Entries</h3><a href="/api/sales/export" class="badge" style="text-decoration:none;" data-i18n="btn_export">Download CSV</a></div>
+        <div id="salesList" class="sales-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-coach" class="panel">
+      <h2 data-i18n="coach_title">DukaCoach — Microinsurance & Tax Guide</h2>
+      <p class="hint" data-i18n="coach_hint">Ask in English, Luganda, or Runyankole.</p>
+      <div class="chips">
+        <button class="chip" data-q="cost" data-i18n="chip_cost">How much is microinsurance?</button>
+        <button class="chip" data-q="why" data-i18n="chip_why">Why record sales for loans?</button>
+        <button class="chip" data-q="claim" data-i18n="chip_claim">How do claims pay out?</button>
+        <button class="chip" data-q="ura" data-i18n="chip_ura">Does URA see my sales?</button>
+      </div>
+      <div class="card">
+        <div id="coachReply" class="coach-reply" data-i18n="coach_welcome">Tap a question above or type below to learn how DukaSafe protects your shop.</div>
+        <form id="coachForm" class="coach-form">
+          <input type="text" id="coachInput" placeholder="Ask a question..." />
+          <button type="submit" class="btn-primary" data-i18n="btn_ask">Ask</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
