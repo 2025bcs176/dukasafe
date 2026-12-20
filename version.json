@@ -1,0 +1,6 @@
+{
+  "build": 42,
+  "version": "1.0.42",
+  "apk_url": "https://github.com/2025bcs176/dukasafe/releases/latest/download/DukaSafe-arm64-v8a.apk",
+  "notes": "Includes password show/hide toggle, searchable Quick Sale picker, attendant add-only products, real device name & location, MoMo Transaction ID & verification, Delete Account confirmation, owner delete mistaken sales, and My Sales Today."
+}
