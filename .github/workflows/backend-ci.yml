@@ -19,8 +19,8 @@ jobs:
     outputs:
       website: ${{ steps.detect.outputs.website }}
       flutter: ${{ steps.detect.outputs.flutter }}
-      supabase-sql: ${{ steps.detect.outputs.supabase_sql }}
-      supabase-functions: ${{ steps.detect.outputs.supabase_functions }}
+      supabase_sql: ${{ steps.detect.outputs.supabase_sql }}
+      supabase_functions: ${{ steps.detect.outputs.supabase_functions }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -124,10 +124,10 @@ jobs:
             echo 'No Flutter tests found yet; skipping test execution.'
           fi
 
-  supabase-sql:
+  supabase_sql:
     name: Supabase migration lint
     needs: detect
-    if: needs.detect.outputs.supabase-sql == 'true'
+    if: needs.detect.outputs.supabase_sql == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -141,10 +141,10 @@ jobs:
       - name: Lint database schema
         run: supabase db lint --local --level warning
 
-  supabase-functions:
+  supabase_functions:
     name: Supabase Edge Function checks
     needs: detect
-    if: needs.detect.outputs.supabase-functions == 'true'
+    if: needs.detect.outputs.supabase_functions == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -170,10 +170,10 @@ jobs:
             echo 'No Edge Function tests found yet; skipping test execution.'
           fi
 
-  codeql-edge-functions:
+  codeql_edge_functions:
     name: CodeQL Edge Functions
     needs: detect
-    if: needs.detect.outputs.supabase-functions == 'true'
+    if: needs.detect.outputs.supabase_functions == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -191,7 +191,7 @@ jobs:
       - name: Analyze with CodeQL
         uses: github/codeql-action/analyze@v3
 
-  secret-scan:
+  secret_scan:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
@@ -204,7 +204,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  dependency-review:
+  dependency_review:
     name: Dependency review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -215,18 +215,18 @@ jobs:
       - name: Review dependency changes
         uses: actions/dependency-review-action@v4
 
-  ci-status:
+  ci_status:
     name: CI status
     if: always()
     needs:
       - detect
       - website
       - flutter
-      - supabase-sql
-      - supabase-functions
-      - codeql-edge-functions
-      - secret-scan
-      - dependency-review
+      - supabase_sql
+      - supabase_functions
+      - codeql_edge_functions
+      - secret_scan
+      - dependency_review
     runs-on: ubuntu-latest
     steps:
       - name: Require successful CI jobs
@@ -234,11 +234,11 @@ jobs:
           DETECT_RESULT: ${{ needs.detect.result }}
           WEBSITE_RESULT: ${{ needs.website.result }}
           FLUTTER_RESULT: ${{ needs.flutter.result }}
-          SUPABASE_SQL_RESULT: ${{ needs.supabase-sql.result }}
-          SUPABASE_FUNCTIONS_RESULT: ${{ needs.supabase-functions.result }}
-          CODEQL_RESULT: ${{ needs.codeql-edge-functions.result }}
-          SECRET_RESULT: ${{ needs.secret-scan.result }}
-          DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
+          SUPABASE_SQL_RESULT: ${{ needs.supabase_sql.result }}
+          SUPABASE_FUNCTIONS_RESULT: ${{ needs.supabase_functions.result }}
+          CODEQL_RESULT: ${{ needs.codeql_edge_functions.result }}
+          SECRET_RESULT: ${{ needs.secret_scan.result }}
+          DEPENDENCY_RESULT: ${{ needs.dependency_review.result }}
         run: |
           set -euo pipefail
           for result in \
