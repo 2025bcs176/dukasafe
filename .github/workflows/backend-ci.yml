@@ -311,30 +311,14 @@ jobs:
       - name: Build
         run: cargo build --release
 
-  codeql:
-    name: CodeQL ${{ matrix.language }}
+  codeql-javascript:
+    name: CodeQL JavaScript and TypeScript
     needs: detect
-    if: >-
-      (matrix.language == 'javascript-typescript' && needs.detect.outputs.node == 'true') ||
-      (matrix.language == 'python' && needs.detect.outputs.python == 'true') ||
-      (matrix.language == 'java-kotlin' && needs.detect.outputs.java == 'true') ||
-      (matrix.language == 'go' && needs.detect.outputs.go == 'true')
+    if: needs.detect.outputs.node == 'true'
     runs-on: ubuntu-latest
     permissions:
       security-events: write
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: javascript-typescript
-            build-mode: none
-          - language: python
-            build-mode: none
-          - language: java-kotlin
-            build-mode: none
-          - language: go
-            build-mode: autobuild
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -343,12 +327,81 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          languages: javascript-typescript
+          build-mode: none
       - name: Analyze with CodeQL
         uses: github/codeql-action/analyze@v3
         with:
-          category: "/language:${{ matrix.language }}"
+          category: "/language:javascript-typescript"
+
+  codeql-python:
+    name: CodeQL Python
+    needs: detect
+    if: needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python
+          build-mode: none
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:python"
+
+  codeql-java:
+    name: CodeQL Java and Kotlin
+    needs: detect
+    if: needs.detect.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+          build-mode: autobuild
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:java-kotlin"
+
+  codeql-go:
+    name: CodeQL Go
+    needs: detect
+    if: needs.detect.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: go
+          build-mode: autobuild
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:go"
 
   dependency-review:
     name: Dependency review
@@ -385,7 +438,10 @@ jobs:
       - java
       - go
       - rust
-      - codeql
+      - codeql-javascript
+      - codeql-python
+      - codeql-java
+      - codeql-go
       - dependency-review
       - secret-scan
     runs-on: ubuntu-latest
@@ -399,7 +455,10 @@ jobs:
           JAVA_RESULT: ${{ needs.java.result }}
           GO_RESULT: ${{ needs.go.result }}
           RUST_RESULT: ${{ needs.rust.result }}
-          CODEQL_RESULT: ${{ needs.codeql.result }}
+          CODEQL_JAVASCRIPT_RESULT: ${{ needs.codeql-javascript.result }}
+          CODEQL_PYTHON_RESULT: ${{ needs.codeql-python.result }}
+          CODEQL_JAVA_RESULT: ${{ needs.codeql-java.result }}
+          CODEQL_GO_RESULT: ${{ needs.codeql-go.result }}
           DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
           SECRET_RESULT: ${{ needs.secret-scan.result }}
         run: |
@@ -412,7 +471,10 @@ jobs:
             "$JAVA_RESULT" \
             "$GO_RESULT" \
             "$RUST_RESULT" \
-            "$CODEQL_RESULT" \
+            "$CODEQL_JAVASCRIPT_RESULT" \
+            "$CODEQL_PYTHON_RESULT" \
+            "$CODEQL_JAVA_RESULT" \
+            "$CODEQL_GO_RESULT" \
             "$SECRET_RESULT"; do
             if [[ "$result" == "failure" || "$result" == "cancelled" ]]; then
               echo "Required CI job reported: $result"
