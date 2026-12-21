@@ -1,0 +1,428 @@
+name: Backend and Frontend CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Detect project types
+    runs-on: ubuntu-latest
+    outputs:
+      static: ${{ steps.detect.outputs.static }}
+      node: ${{ steps.detect.outputs.node }}
+      python: ${{ steps.detect.outputs.python }}
+      java: ${{ steps.detect.outputs.java }}
+      go: ${{ steps.detect.outputs.go }}
+      rust: ${{ steps.detect.outputs.rust }}
+      npm-lock: ${{ steps.detect.outputs.npm_lock }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Detect project manifests
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          static=false
+          node=false
+          python=false
+          java=false
+          go=false
+          rust=false
+          npm_lock=false
+
+          if find . -type f -not -path './.git/*' -name '*.html' -print -quit | grep -q .; then
+            static=true
+          fi
+          if [[ -f package.json ]]; then node=true; fi
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then npm_lock=true; fi
+          if [[ -f pyproject.toml || -f requirements.txt || -f requirements-dev.txt || -f setup.py || -f setup.cfg ]]; then python=true; fi
+          if [[ -f pom.xml || -f build.gradle || -f build.gradle.kts || -f gradlew ]]; then java=true; fi
+          if [[ -f go.mod ]]; then go=true; fi
+          if [[ -f Cargo.toml ]]; then rust=true; fi
+
+          echo "static=$static" >> "$GITHUB_OUTPUT"
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "java=$java" >> "$GITHUB_OUTPUT"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "npm_lock=$npm_lock" >> "$GITHUB_OUTPUT"
+
+  static:
+    name: Static HTML and link validation
+    needs: detect
+    if: needs.detect.outputs.static == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate HTML with HTMLHint
+        run: npx --yes htmlhint@1.6.3 "*.html" "**/*.html"
+      - name: Validate local links and assets
+        run: |
+          python3 <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import unquote, urlsplit
+
+          root = Path.cwd()
+          errors = []
+
+          class PageParser(HTMLParser):
+              def __init__(self, page):
+                  super().__init__()
+                  self.page = page
+                  self.ids = set()
+                  self.references = []
+
+              def handle_starttag(self, tag, attrs):
+                  values = dict(attrs)
+                  if values.get("id"):
+                      self.ids.add(values["id"])
+                  for name in ("href", "src"):
+                      if values.get(name):
+                          self.references.append((name, values[name]))
+
+          html_files = sorted(
+              path for path in root.rglob("*.html")
+              if ".git" not in path.parts
+          )
+
+          for page in html_files:
+              parser = PageParser(page)
+              parser.feed(page.read_text(encoding="utf-8"))
+
+              for attribute, reference in parser.references:
+                  parsed = urlsplit(reference)
+                  if parsed.scheme or parsed.netloc:
+                      continue
+                  if reference.startswith(("mailto:", "tel:", "sms:", "javascript:", "data:", "blob:")):
+                      continue
+
+                  if parsed.path:
+                      target = (page.parent / unquote(parsed.path)).resolve()
+                      try:
+                          target.relative_to(root)
+                      except ValueError:
+                          errors.append(f"{page.relative_to(root)}: reference escapes repository: {reference}")
+                          continue
+                      if not target.exists():
+                          errors.append(f"{page.relative_to(root)}: broken {attribute} target: {reference}")
+                  elif parsed.fragment and parsed.fragment not in parser.ids:
+                      errors.append(f"{page.relative_to(root)}: missing fragment #{parsed.fragment}")
+
+          if not html_files:
+              raise SystemExit("No HTML files found")
+          if errors:
+              print("\n".join(errors))
+              raise SystemExit(1)
+
+          print(f"Validated {len(html_files)} HTML file(s) and their local references.")
+          PY
+
+  node:
+    name: Node.js ${{ matrix.node }} frontend/backend
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js with npm cache
+        if: needs.detect.outputs.npm-lock == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Set up Node.js without npm cache
+        if: needs.detect.outputs.npm-lock != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install dependencies
+        shell: bash
+        run: |
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then
+            npm ci
+          elif [[ -f yarn.lock ]]; then
+            corepack enable
+            yarn install --frozen-lockfile
+          elif [[ -f pnpm-lock.yaml ]]; then
+            corepack enable
+            pnpm install --frozen-lockfile
+          else
+            npm install
+          fi
+      - name: Run lint
+        run: npm run lint --if-present
+      - name: Run type check
+        run: npm run typecheck --if-present
+      - name: Run tests
+        run: npm test --if-present
+      - name: Build
+        run: npm run build --if-present
+      - name: Audit production dependencies
+        if: needs.detect.outputs.npm-lock == 'true'
+        run: npm audit --omit=dev --audit-level=high
+
+  python:
+    name: Python ${{ matrix.python }} backend
+    needs: detect
+    if: needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install project and CI tools
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [[ -f requirements.txt ]]; then python -m pip install -r requirements.txt; fi
+          if [[ -f requirements-dev.txt ]]; then python -m pip install -r requirements-dev.txt; fi
+          if [[ -f pyproject.toml || -f setup.py || -f setup.cfg ]]; then python -m pip install -e .; fi
+          python -m pip install ruff mypy pytest
+      - name: Check Python syntax
+        run: python -m compileall -q .
+      - name: Run Ruff
+        run: ruff check .
+      - name: Run type checks
+        shell: bash
+        run: |
+          if [[ -f mypy.ini || -f pyproject.toml || -f setup.cfg ]]; then
+            mypy .
+          else
+            echo "No mypy configuration found; skipping type checking."
+          fi
+      - name: Run tests
+        shell: bash
+        run: |
+          if [[ -d tests || -f pytest.ini || -f conftest.py || -f pyproject.toml ]]; then
+            pytest -q
+          else
+            echo "No pytest test layout found; skipping tests."
+          fi
+
+  java:
+    name: Java ${{ matrix.java }} backend
+    needs: detect
+    if: needs.detect.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [17, 21]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: gradle
+      - name: Run Gradle wrapper
+        if: hashFiles('gradlew') != ''
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon check
+      - name: Run Maven
+        if: hashFiles('pom.xml') != ''
+        run: |
+          if [[ -x mvnw ]]; then
+            ./mvnw --batch-mode --update-snapshots verify
+          else
+            mvn --batch-mode --update-snapshots verify
+          fi
+        shell: bash
+
+  go:
+    name: Go ${{ matrix.go }} backend
+    needs: detect
+    if: needs.detect.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.21.x", "1.22.x", "1.23.x"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+      - name: Download dependencies
+        run: go mod download
+      - name: Run vet
+        run: go vet ./...
+      - name: Run tests
+        run: go test -race ./...
+      - name: Build
+        run: go build ./...
+
+  rust:
+    name: Rust backend
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Run tests
+        run: cargo test --all-features
+      - name: Build
+        run: cargo build --release
+
+  codeql:
+    name: CodeQL ${{ matrix.language }}
+    needs: detect
+    if: >-
+      (matrix.language == 'javascript-typescript' && needs.detect.outputs.node == 'true') ||
+      (matrix.language == 'python' && needs.detect.outputs.python == 'true') ||
+      (matrix.language == 'java-kotlin' && needs.detect.outputs.java == 'true') ||
+      (matrix.language == 'go' && needs.detect.outputs.go == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: java-kotlin
+            build-mode: none
+          - language: go
+            build-mode: autobuild
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci-status:
+    name: CI status
+    if: always()
+    needs:
+      - detect
+      - static
+      - node
+      - python
+      - java
+      - go
+      - rust
+      - codeql
+      - dependency-review
+      - secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful CI jobs
+        env:
+          DETECT_RESULT: ${{ needs.detect.result }}
+          STATIC_RESULT: ${{ needs.static.result }}
+          NODE_RESULT: ${{ needs.node.result }}
+          PYTHON_RESULT: ${{ needs.python.result }}
+          JAVA_RESULT: ${{ needs.java.result }}
+          GO_RESULT: ${{ needs.go.result }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          CODEQL_RESULT: ${{ needs.codeql.result }}
+          DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
+          SECRET_RESULT: ${{ needs.secret-scan.result }}
+        run: |
+          set -euo pipefail
+          for result in \
+            "$DETECT_RESULT" \
+            "$STATIC_RESULT" \
+            "$NODE_RESULT" \
+            "$PYTHON_RESULT" \
+            "$JAVA_RESULT" \
+            "$GO_RESULT" \
+            "$RUST_RESULT" \
+            "$CODEQL_RESULT" \
+            "$SECRET_RESULT"; do
+            if [[ "$result" == "failure" || "$result" == "cancelled" ]]; then
+              echo "Required CI job reported: $result"
+              exit 1
+            fi
+          done
+
+          if [[ "$DEPENDENCY_RESULT" == "failure" || "$DEPENDENCY_RESULT" == "cancelled" ]]; then
+            echo "Dependency review reported: $DEPENDENCY_RESULT"
+            exit 1
+          fi
+
+          echo "Required CI checks completed successfully."
