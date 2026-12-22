@@ -1,6 +1,6 @@
 {
-  "build": 44,
-  "version": "1.0.44",
-  "apk_url": "https://github.com/2025bcs176/dukasafe/releases/latest/download/DukaSafe-arm64-v8a.apk",
-  "notes": "Added Confirm Sale dialog to prevent accidental taps, plus Box/Carton Receipt Calculator on both Add Product and Restock screens."
+  "version": "1.0.45",
+  "build": 45,
+  "notes": "Updates now download inside DukaSafe without saving duplicate APKs, and the prompt only appears when a newer version is available.",
+  "apk_url": "https://github.com/2025bcs176/dukasafe/releases/latest/download/DukaSafe-arm64-v8a.apk"
 }
